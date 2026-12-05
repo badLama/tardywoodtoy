@@ -181,10 +181,10 @@
 <div id="resetask">Are you sure? It will clear this wood &mdash; every tree, and any seed
   in hand. There is no undo.</div>
 
-<div id="giftask">A <span id="critter">bird</span> brought this one. Choose what it grows into?
+<div id="giftask"><span id="critter">A bird</span> brought this one. Choose what it grows into?
   <div><button id="gift-yes">choose the tree</button><button id="gift-no">plant it as it is</button></div></div>
 
-<div id="mode" style="display:none"><button data-mode="regular" class="on">regular</button><button data-mode="halloween">halloween</button></div>
+<div id="mode" style="display:none"><button data-mode="regular" class="on">regular</button><button data-mode="halloween">halloween</button><button data-mode="christmas">christmas</button></div>
 
 <div id="dev" style="display:none">
   <button data-home="1">main page</button><button data-reset="1">reset</button>
@@ -201,9 +201,12 @@ function drainRate(gh) { return STAGE_DRAIN[stageOf(gh)]; }
 const INK         = "#000";
 const MODE_KEY = "tardywood.mode";
 const SKY_H = "#bdbdbd", GROUND_H = "#555", WATER_H = "#7fb2ff";
-let HALLOWEEN = false;
-try { HALLOWEEN = localStorage.getItem(MODE_KEY) === "halloween"; } catch (e) {}
-let PAPER = HALLOWEEN ? SKY_H : "#fff";
+const SKY_X = "#a3bdd6", SNOW = "#fff";
+let HALLOWEEN = false, CHRISTMAS = false;
+try { const m = localStorage.getItem(MODE_KEY); HALLOWEEN = m === "halloween"; CHRISTMAS = m === "christmas"; } catch (e) {}
+function modeName() { return HALLOWEEN ? "halloween" : CHRISTMAS ? "christmas" : "regular"; }
+function skyCol() { return HALLOWEEN ? SKY_H : CHRISTMAS ? SKY_X : "#fff"; }
+let PAPER = skyCol();
 const OUTLINE     = 1.15;
 const MIN_LINE    = 0.12;
 const PEN_THIN    = 0.30;
@@ -952,6 +955,7 @@ function drawSwamp() {
   ctx.lineWidth = Math.max(1, 1.3 * u);
   const rim = [];
   for (let i = 0; i <= 16; i++) { const t = i / 16; rim.push([a + w * t, y + depthAt(t)]); }
+  if (CHRISTMAS) return drawIce(a, w, y, u, rim, depthAt);
   sketchPoly(ctx, rim, "swamp|edge", 1.0, false);
 
   const r = prng("swamp|waves"), amp = 2.4 * u, N = 11;
@@ -967,6 +971,52 @@ function drawSwamp() {
     }
     sketchPoly(ctx, p, "swamp|w" + i, 0.7, false);
   }
+}
+const ICE = "#d4ecf8", ICE_EDGE = "#78acd4";
+function drawIce(a, w, y, u, rim, depthAt) {
+  ctx.save();
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.fillStyle = ICE; ctx.strokeStyle = ICE_EDGE; ctx.lineWidth = Math.max(1, 1.3 * u);
+  sketchShape(ctx, [[a + w, y + 1]].concat(rim.slice(1, -1).reverse(), [[a, y + 1]]), "swamp|ice", 0.6);
+  const r = prng("swamp|ice");
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = Math.max(1.2, 1.7 * u);
+  for (let i = 0; i < 6; i++) {
+    const t = 0.12 + i * 0.15 + (r() - 0.5) * 0.04, dep = depthAt(t);
+    if (dep < 7 * u) continue;
+    const x0 = a + w * t, y0 = y + 2.5 * u + r() * (dep - 6 * u), l = (5 + r() * 6) * u;
+    sketchLine(ctx, x0, y0 + l * 0.35, x0 + l, y0, "swamp|glint" + i, 0.3);
+  }
+  ctx.strokeStyle = ICE_EDGE; ctx.lineWidth = Math.max(0.8, 0.8 * u);
+  for (const t of [0.31, 0.68]) {
+    const dep = depthAt(t), x0 = a + w * t, p = [[x0, y + 1]];
+    for (let k = 1; k <= 4; k++) p.push([x0 + (k % 2 ? 3 : -1.5) * u + (r() - 0.5) * 2 * u, y + 1 + dep * 0.7 * k / 4]);
+    sketchPoly(ctx, p, "swamp|crack" + t, 0.3, false);
+  }
+  ctx.restore();
+}
+
+const SKATE_SPEED = 95, SKATE_ACC = 110, SKATE_STRIDE = 3.2, SKATE_PAD = 55;
+const SKATE_LEAN = 0.16;
+let skating = false;
+function skateEnds() { const h = SWAMP.w / 2 - SKATE_PAD; return [ringWrap(SWAMP.x - h), ringWrap(SWAMP.x + h)]; }
+function startSkate() {
+  const e = skateEnds();
+  skating = true; pending = null;
+  targetX = Math.abs(ringDelta(av.x, e[0])) > Math.abs(ringDelta(av.x, e[1])) ? e[0] : e[1];
+}
+function drawSkates(feet, G, u, face) {
+  ctx.save();
+  ctx.strokeStyle = INK; ctx.fillStyle = INK; ctx.lineJoin = "round"; ctx.lineCap = "round";
+  feet.forEach(function (f, i) {
+    const x = f[0], y = f[1], F = function (dx, dy) { return [x + dx * face * u, y + dy * u]; };
+    ctx.lineWidth = Math.max(0.8, 0.8 * u);
+    sketchShape(ctx, [F(-2.2, -3.2), F(1.8, -3.0), F(4.6, -0.6), F(4.6, 0.6), F(-2.4, 0.6)], "skate|boot" + i, 0.2);
+    ctx.lineWidth = Math.max(1, 1.1 * u);
+    sketchPoly(ctx, [F(-3.4, 2.4), F(5.4, 2.4), F(6.8, 1.0)], "skate|blade" + i, 0.2, false);
+    sketchPoly(ctx, [F(-1.2, 0.6), F(-1.2, 2.4)], "skate|post" + i, 0.1, false);
+    sketchPoly(ctx, [F(3.2, 0.6), F(3.2, 2.4)], "skate|post2" + i, 0.1, false);
+  });
+  ctx.restore();
 }
 
 const RAIN_N = 340;
@@ -993,6 +1043,54 @@ function drawRain(strength) {
     const x = d.x * VW;
     sketchLine(ctx, x, y, x, y + 7.5 * d.len * SCALE, "rain" + i, 0.45);
   }
+  ctx.restore();
+}
+const SNOW_N = 300;
+let snowField = null;
+function snowFlakes() {
+  if (snowField) return snowField;
+  const r = prng("snowflakes");
+  snowField = [];
+  for (let i = 0; i < SNOW_N; i++)
+    snowField.push({ x: r(), sp: 0.6 + r() * 0.8, ph: r(), sz: 0.6 + r() * 1.0, sw: r() * 6.3 });
+  return snowField;
+}
+function drawSnow(strength) {
+  const t = nowSec(), top = -20, span = Math.max(60, sy(0) - top), flakes = snowFlakes();
+  ctx.save();
+  ctx.fillStyle = SNOW;
+  ctx.globalAlpha = 0.6 + 0.4 * strength;
+  for (const d of flakes) {
+    const y = ((t * d.sp * 55 * SCALE + d.ph * span) % span) + top;
+    const x = d.x * VW + Math.sin(t * 0.9 + d.sw) * 14 * SCALE;
+    ctx.beginPath(); ctx.arc(x, y, d.sz * 1.5 * SCALE, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+}
+const STAR_N = 16;
+let starField = null;
+function starsAll() {
+  if (starField) return starField;
+  const r = prng("stars");
+  starField = [];
+  for (let i = 0; i < STAR_N; i++)
+    starField.push({ x: r(), y: r(), every: 4 + r() * 8, ph: r() * 12, sz: 0.8 + r() * 0.5 });
+  return starField;
+}
+function drawStars() {
+  const t = nowSec(), top = 48, band = Math.max(30, sy(0) * 0.28), n = Math.max(3, Math.min(STAR_N, Math.round(VW / 120)));
+  ctx.save();
+  ctx.fillStyle = PUMPKIN; ctx.strokeStyle = INK; ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(0.5, 0.45 * SCALE);
+  starsAll().slice(0, n).forEach(function (s, i) {
+    const k = (t + s.ph) % s.every, flare = k < 0.7 ? Math.sin(Math.PI * k / 0.7) : 0;
+    const X = 14 + s.x * (VW - 28), Y = top + s.y * band, R = (4.8 + 4.6 * flare) * s.sz * SCALE, pts = [];
+    for (let j = 0; j < 8; j++) {
+      const a = j * Math.PI / 4 + 0.3 * flare, rr = j % 2 ? R * 0.38 : R;
+      pts.push([X + Math.cos(a) * rr, Y + Math.sin(a) * rr]);
+    }
+    sketchShape(ctx, pts, "star" + i, 0.2);
+  });
   ctx.restore();
 }
 
@@ -1121,7 +1219,7 @@ function spawnBird() {
            h: Math.max(120, sky * (0.45 + Math.random() * 0.28)),
            flown: 0, cross: span * BIRD_TRIP,
            dropAt: span * BIRD_TRIP * (0.12 + Math.random() * 0.8),
-           seed: !giftOut() && Math.random() < BIRD_LADEN ? strangerSeed() : null,
+           seed: !CHRISTMAS && !giftOut() && Math.random() < BIRD_LADEN ? strangerSeed() : null,
            dropped: false };
   scheduleBird();
   wake();
@@ -1170,7 +1268,7 @@ const BIRD_CHORD = 6.2;
 const BIRD_BEAK = 12.2;
 const BAT_BEAK = 9;
 function birdBeak() { return HALLOWEEN ? BAT_BEAK : BIRD_BEAK; }
-function critter() { return HALLOWEEN ? "bat" : "bird"; }
+function critter() { return HALLOWEEN ? "a bat" : "a bird"; }
 function birdWing(X, Y, a, L, f, u, chord) {
   const dx = -f * 0.42 * Math.cos(a), dy = -Math.sin(a);
   const mx = X + dx * L * 0.55, my = Y + dy * L * 0.55;
@@ -1316,23 +1414,23 @@ function pumpTick(dt) {
     q.v += PUMP_G * dt; q.y += q.v * dt; q.x = ringWrap(q.x + q.vx * dt); q.rot += q.spin * dt;
     if (q.y < 0) continue;
     q.y = 0;
-    if (q.v > 110) { q.v *= -0.34; q.vx *= 0.5; q.spin *= 0.5; continue; }
+    if (q.v > 110 && !CHRISTMAS) { q.v *= -0.34; q.vx *= 0.5; q.spin *= 0.5; continue; }
     pumpFall.splice(i, 1);
     let x = q.x;
     if (atSwamp(x)) x = ringWrap(SWAMP.x + (ringDelta(SWAMP.x, x) >= 0 ? 1 : -1) * (SWAMP.w / 2 + BRINK + PUMP_R));
-    pumps().push({ x: x, id: Math.random().toString(36).slice(2, 8), at: Date.now() });
+    pumps().push({ x: x, id: q.id || Math.random().toString(36).slice(2, 8), at: Date.now(), off: !!q.off });
     save();
   }
 }
 function onHead(px, py) {
-  const u = SCALE, hx = sx(av.x) + 2.4 * u * av.face, hy = sy(0) - 49 * u;
-  return Math.hypot((px - hx) / (11 * u), (py - hy) / (11 * u)) < 1;
+  const u = SCALE, hx = sx(av.x) + 2.4 * u * av.face, hy = sy(0) - 49 * u, R = (CHRISTMAS ? 15 : 11) * u;
+  return Math.hypot((px - hx) / R, (py - hy) / R) < 1;
 }
 function dropWorn() {
   S.worn = false;
   const f = av.face, dir = atSwamp(ringWrap(av.x + f * 40)) ? -f : f;
   pumpFall.push({ x: ringWrap(av.x + 2.4 * f), y: -(49 - 0.88 * PUMP_R), v: -120, vx: dir * 30,
-                  rot: 0, spin: dir * 5 });
+                  rot: 0, spin: dir * 5, off: true });
   save(); wake();
 }
 function liftBow() {
@@ -1366,18 +1464,61 @@ function drawPumpkin(cx, X, Y, r, rot, turn, key) {
 }
 function drawPumpkins() {
   const r = PUMP_R * SCALE;
+  const one = function (q, Y, rot, key) {
+    if (!CHRISTMAS) drawPumpkin(ctx, sx(q.x), Y - r * 0.88, r, rot, 0, key);
+    else if (q.off) drawSantaHat(ctx, sx(q.x), Y, SCALE, rot, 1, key);
+    else drawPresent(ctx, sx(q.x), Y - r * 0.88, r, rot, key, q.id);
+  };
   for (const g of pumps())
     if (onScreen(g.x)) {
       const left = g.at == null ? 1e9 : PUMP_LIFE - (Date.now() - g.at) / 1000;
       ctx.globalAlpha = Math.max(0, Math.min(1, left / PUMP_FADE));
-      drawPumpkin(ctx, sx(g.x), sy(0) - r * 0.88 + 1, r, 0, 0, g.id);
+      one(g, sy(0) + 1, 0, g.id);
       ctx.globalAlpha = 1;
     }
   for (const q of pumpFall)
-    if (onScreen(q.x)) drawPumpkin(ctx, sx(q.x), sy(q.y) - r * 0.88, r, q.rot, 0, "pumpkin|fall");
+    if (onScreen(q.x)) one(q, sy(q.y), q.rot, "pumpkin|fall");
+}
+const PRESENT_COLS = ["#e03131", "#2f9e44", "#3b6fe0"];
+function drawPresent(cx, X, Y, r, rot, key, id) {
+  const c = Math.cos(rot), s = Math.sin(rot), amp = Math.max(0.4, r * 0.05);
+  const shape = function (pts, k, fill) {
+    cx.fillStyle = fill;
+    sketchShape(cx, pts.map(function (q) { return [X + (q[0] * c - q[1] * s) * r, Y + (q[0] * s + q[1] * c) * r]; }), key + k, amp);
+  };
+  const paper = PRESENT_COLS[h32(id || key) % PRESENT_COLS.length], ribbon = PUMPKIN;
+  cx.save();
+  cx.strokeStyle = INK; cx.lineJoin = "round"; cx.lineWidth = Math.max(1, r * 0.13);
+  shape([[-0.9, -0.82], [0.9, -0.82], [0.9, 0.88], [-0.9, 0.88]], "|box", paper);
+  cx.lineWidth = Math.max(0.8, r * 0.08);
+  shape([[-0.15, -0.82], [0.15, -0.82], [0.15, 0.88], [-0.15, 0.88]], "|down", ribbon);
+  shape([[-0.9, -0.12], [0.9, -0.12], [0.9, 0.16], [-0.9, 0.16]], "|across", ribbon);
+  shape([[0, -0.84], [-0.62, -1.3], [-0.66, -0.9]], "|bow0", ribbon);
+  shape([[0, -0.84], [0.62, -1.3], [0.66, -0.9]], "|bow1", ribbon);
+  cx.restore();
+}
+const HAT_UP = 4.4;
+function drawSantaHat(cx, X, Y, s, rot, face, key) {
+  const c = Math.cos(rot), sn = Math.sin(rot);
+  const shape = function (pts, k, fill) {
+    cx.fillStyle = fill;
+    sketchShape(cx, pts.map(function (q) { const x = q[0] * face; return [X + (x * c - q[1] * sn) * s, Y + (x * sn + q[1] * c) * s]; }), key + k, 0.4);
+  };
+  cx.save();
+  cx.strokeStyle = INK; cx.lineJoin = "round"; cx.lineWidth = Math.max(1, 0.9 * s);
+  shape([[-6.4, -2.6], [6.2, -3.2], [3.5, -8.1], [-1.5, -11.1], [-7.5, -10.6], [-11, -6.6]], "|cap", ELF_RED);
+  shape([[-6.9, 0.4], [6.6, -0.4], [6.4, -3.2], [-6.7, -2.6]], "|band", "#fff");
+  shape(ptsEllipse(-11.4, -6.2, 2.2, 2.2, 0, 8), "|pom", "#fff");
+  cx.restore();
 }
 function drawLifted(head) {
   const u = SCALE, k = lift.t / LIFT_T, m = Math.max(0, Math.min(1, (k - 0.4) / 0.6)), e = m * m * (3 - 2 * m);
+  if (CHRISTMAS) {
+    if (k < 0.4 && !lift.off) return drawPresent(ctx, sx(lift.x), sy(0) - PUMP_R * u * 0.88 + 1, PUMP_R * u, 0, "pumpkin|lift", lift.id);
+    const hc = [head[0], head[1] - HAT_UP * u], gx = sx(lift.x), gy = sy(0) + 1;
+    return drawSantaHat(ctx, gx + (hc[0] - gx) * e, gy + (hc[1] - gy) * e - Math.sin(Math.PI * m) * 14 * u,
+                        u * (0.85 + 0.15 * e), 0, av.face, "hat|lift");
+  }
   const gx = sx(lift.x), gy = sy(0) - PUMP_R * u * 0.88, hy = head[1] - PUMP_HEAD_UP * u;
   drawPumpkin(ctx, gx + (head[0] - gx) * e, gy + (hy - gy) * e - Math.sin(Math.PI * m) * 14 * u,
               (PUMP_R + (PUMP_HEAD - PUMP_R) * e) * u, 0, av.face * 0.9 * e, "pumpkin|lift");
@@ -1386,13 +1527,14 @@ function drawLifted(head) {
 const WITCH_SECS_MIN = 40, WITCH_SECS_MAX = 70;
 const WITCH_SPEED = 162.5, WITCH_K = 0.95;
 const WITCH_HAND = [11, 4.5];
+const TEAM = 110;
 let witch = null, witchTimer = null;
 function scheduleWitch() {
   clearTimeout(witchTimer); witchTimer = null;
-  if (CALM || !HALLOWEEN) return;
+  if (CALM || !(HALLOWEEN || CHRISTMAS)) return;
   witchTimer = setTimeout(function () {
     witchTimer = null;
-    if (!S || !HALLOWEEN) return;
+    if (!S || !(HALLOWEEN || CHRISTMAS)) return;
     if (witch) return scheduleWitch();
     spawnWitch();
   }, (WITCH_SECS_MIN + Math.random() * (WITCH_SECS_MAX - WITCH_SECS_MIN)) * 1000);
@@ -1400,14 +1542,14 @@ function scheduleWitch() {
 function spawnWitch() {
   pumpExpire(Date.now());
   const dir = Math.random() < 0.5 ? -1 : 1, span = VW / SCALE, sky = sy(0) / SCALE;
-  const edge = span / 2 + 60;
+  const edge = span / 2 + 60 + (CHRISTMAS ? TEAM : 0);
   witch = { x: ringWrap(av.x - dir * edge), dir: dir, h: sky * (0.3 + Math.random() * 0.22),
-            flown: 0, t: 0, cross: edge * 2, dropAt: edge,
+            flown: 0, t: 0, cross: edge * 2, dropAt: edge, santa: CHRISTMAS, id: Math.random().toString(36).slice(2, 8),
             pumpkin: witchCarries(), set: false, dropped: false, dropT: 0 };
   const spots = [];
   for (let s = -(span / 2 - 50); s <= span / 2 - 50; s += 15) {
     const lx = pumpLanding(witchRelease(ringWrap(av.x + dir * s)));
-    if (Math.abs(ringDelta(av.x, lx)) < span / 2 - 65 && !atSwamp(lx)) spots.push(s);
+    if (Math.abs(ringDelta(av.x, lx)) < span / 2 - 65 && !badLanding(lx)) spots.push(s);
   }
   if (!spots.length) witch.pumpkin = false;
   else witch.dropAt = edge + spots[Math.floor(Math.random() * spots.length)];
@@ -1418,7 +1560,10 @@ function witchRelease(x) {
   const f = witch.dir, hand = witchHandAt(0);
   return { x: ringWrap(x + f * hand[0] * WITCH_K),
            y: -(witch.h - (hand[1] + 7.6) * WITCH_K - 0.88 * PUMP_R),
-           v: 80, vx: f * (WITCH_SPEED * 0.8 + 30), rot: 0, spin: f * 4 };
+           v: 80, vx: f * (WITCH_SPEED * 0.8 + 30), rot: 0, spin: f * 4, id: witch.id };
+}
+function badLanding(lx) {
+  return atSwamp(lx) || (witch.santa && S.trees.some(function (t) { return Math.abs(ringDelta(t.x, lx)) < PLANT_GAP + 10; }));
 }
 function witchTick(dt) {
   if (!witch) return;
@@ -1428,7 +1573,7 @@ function witchTick(dt) {
     const lead = WITCH_SPEED * 0.5;
     if (!witch.set && witch.flown >= witch.dropAt - lead) {
       const lx = pumpLanding(witchRelease(ringWrap(witch.x + witch.dir * lead)));
-      if (Math.abs(ringDelta(av.x, lx)) > VW / SCALE / 2 - 50 || atSwamp(lx)) witch.dropAt += 20;
+      if (Math.abs(ringDelta(av.x, lx)) > VW / SCALE / 2 - 50 || badLanding(lx)) witch.dropAt += 20;
       else witch.set = true;
     }
     if (witch.set && witch.flown >= witch.dropAt) {
@@ -1438,7 +1583,8 @@ function witchTick(dt) {
   if (witch.flown >= witch.cross && offScreen(witch)) witch = null;
 }
 function witchHandAt(tr) {
-  const R = WITCH_HAND, B = [3, 5.5], F = [17, 8], REST = [10, 0.5];
+  const H = witch && witch.santa ? [[12, -12], [6, -15], [17, -9], [11, -6]] : [WITCH_HAND, [3, 5.5], [17, 8], [10, 0.5]];
+  const R = H[0], B = H[1], F = H[2], REST = H[3];
   const sm = function (x) { return x * x * (3 - 2 * x); };
   const mix = function (a, b, k) { return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]; };
   if (tr >= 0.5) return R;
@@ -1449,6 +1595,7 @@ function witchHandAt(tr) {
 }
 function drawWitch() {
   if (!witch) return;
+  if (witch.santa) return drawSanta();
   const u = SCALE * WITCH_K, f = witch.dir, t = witch.t;
   const a = -0.07 + 0.04 * Math.sin(t * 1.7), ca = Math.cos(a), sa = Math.sin(a);
   const X0 = sx(witch.x), Y0 = sy(-witch.h) + Math.sin(t * 2.6) * 2.4 * u;
@@ -1507,6 +1654,95 @@ function drawWitch() {
   dot(hand[0], hand[1], 1.3, "#fff");
   ctx.restore();
 }
+const SLEIGH = "#d62828", DEER = "#9a6a3c";
+function drawSanta() {
+  const u = SCALE * WITCH_K, f = witch.dir, t = witch.t;
+  const a = -0.04 + 0.03 * Math.sin(t * 1.7), ca = Math.cos(a), sa = Math.sin(a);
+  const X0 = sx(witch.x), Y0 = sy(-witch.h) + Math.sin(t * 2.6) * 2.4 * u;
+  const W = function (x, y) { return [X0 + f * (x * ca - y * sa) * u, Y0 + (x * sa + y * ca) * u]; };
+  const poly = function (pts, key, fill, lw) {
+    ctx.fillStyle = fill; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(0.8, (lw || 0.9) * u);
+    sketchShape(ctx, pts.map(function (q) { return W(q[0], q[1]); }), "santa|" + key, 0.4);
+  };
+  const line = function (pts, key, w, col) {
+    ctx.strokeStyle = col || INK; ctx.lineWidth = Math.max(1, w * u);
+    sketchPoly(ctx, pts.map(function (q) { return W(q[0], q[1]); }), "santa|" + key, 0.4, false);
+  };
+  const dot = function (x, y, r, fill) {
+    const q = W(x, y); ctx.fillStyle = fill; ctx.strokeStyle = INK; ctx.lineWidth = Math.max(0.8, 0.8 * u);
+    ctx.beginPath(); ctx.arc(q[0], q[1], r * u, 0, 7); ctx.fill(); ctx.stroke();
+  };
+  const oval = function (cx, cy, rx, ry, rot) {
+    const p = [];
+    for (let i = 0; i < 12; i++) {
+      const th = i / 12 * Math.PI * 2, x = Math.cos(th) * rx, y = Math.sin(th) * ry;
+      p.push([cx + x * Math.cos(rot) - y * Math.sin(rot), cy + x * Math.sin(rot) + y * Math.cos(rot)]);
+    }
+    return p;
+  };
+  const sleeve = function (pts, key) { line(pts, key, 3.4); line(pts, key, 1.9, SLEIGH); };
+  const deer = function (cx, k) {
+    const g = t * 7 + k * 1.7, cy = -3 + Math.sin(t * 6.5 + k * 1.7) * 2.4, key = "deer" + k;
+    const at = function (pts) { return pts.map(function (q) { return [cx + q[0], cy + q[1]]; }); };
+    const mix = function (A, B, m) { return A.map(function (q, i) { return [q[0] + (B[i][0] - q[0]) * m, q[1] + (B[i][1] - q[1]) * m]; }); };
+    for (const s of [0.9, 0]) {
+      const m = (Math.sin(g - s) + 1) / 2;
+      line(at(mix([[7, 2], [12, 5.5], [17, 6]], [[7, 2], [9.5, 7], [6.5, 10.5]], m)), key + "|f" + s, 1.5);
+      line(at(mix([[-7.5, 2], [-12, 5], [-18, 5]], [[-7.5, 2], [-6, 7], [-9.5, 10]], 1 - m)), key + "|b" + s, 1.5);
+    }
+    poly(at([[-10.5, -2.5], [-14.5, -6], [-13, -1.5]]), key + "|tail", "#efe3c8", 0.7);
+    poly(at(oval(0, 0, 11, 5.2, 0)), key + "|body", DEER);
+    poly(at([[5.5, -2.5], [9.5, -10], [13.5, -9], [10.5, 1.5]]), key + "|neck", DEER);
+    for (const o of [1.6, 0]) {
+      line(at([[12 + o, -13], [10.6 + o, -18], [7.6 + o, -21.6]]), key + "|ant" + o, 1.0);
+      line(at([[10.6 + o, -18], [13.4 + o, -21.2]]), key + "|tine" + o, 0.9);
+      line(at([[11.4 + o, -15.6], [14.4 + o, -17]]), key + "|tip" + o, 0.9);
+    }
+    poly(at([[11, -12.4], [8.6, -14.8], [10.2, -11.6]]), key + "|ear", DEER, 0.7);
+    poly(at(oval(14, -10.6, 4.6, 2.7, 0.3)), key + "|head", DEER);
+    dot(cx + 13.4, cy - 11.6, 0.4, INK);
+    dot(cx + 18.4, cy - 9.2, k ? 1.5 : 1.0, k ? "#e03131" : INK);
+    poly(at([[4.5, -4.4], [7, -5.6], [8.8, 0.2], [6.2, 1.4]]), key + "|collar", SLEIGH, 0.7);
+    dot(cx + 7.6, cy + 1.8, 1.1, PUMPKIN);
+    return cy;
+  };
+  const tr = witch.dropped ? witch.dropT - t : witch.set ? (witch.dropAt - witch.flown) / WITCH_SPEED : 1e9;
+  const hand = witchHandAt(tr);
+  ctx.save();
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  const c1 = deer(48, 0), c2 = deer(82, 1);
+  line([[26, -6], [38, c1 + 0.5]], "trace0", 0.8);
+  line([[54, c1 + 1], [72, c2 + 0.5]], "trace1", 0.8);
+  line([[9.5, -7.5], [57, c1 - 6], [91, c2 - 6]], "reins", 0.6);
+  poly([[-18, -1], [-20, -10], [-18, -18], [-13, -22], [-9, -21], [-6, -15], [-6, -1]], "sack", "#a87b4f");
+  poly([[-14, -21.6], [-12.4, -25], [-10.2, -21.2]], "tie", "#a87b4f", 0.7);
+  sleeve([[1.4, -13], [6, -8.5], [9.5, -7.5]], "arm1");
+  dot(9.5, -7.5, 1.3, "#fff");
+  poly([[-8, 0], [-9, -8], [-7, -13.5], [-1, -15.5], [5, -14.5], [8, -10], [8.5, 0]], "coat", SLEIGH);
+  poly([[-8.8, -5.6], [8.3, -5.6], [8.4, -3.4], [-8.7, -3.4]], "belt", INK, 0.6);
+  poly([[1.2, -6], [4, -6], [4, -3], [1.2, -3]], "buckle", PUMPKIN, 0.5);
+  poly(oval(3.6, -19.5, 4.3, 4.4, 0), "face", SKIN);
+  poly([[0.6, -19.6], [8, -19.2], [8.6, -16], [6.6, -12.4], [3, -11.6], [0.2, -14.6]], "beard", "#fff");
+  poly([[5, -18.4], [8.8, -18.8], [9.4, -17.2], [6.4, -16.8]], "tache", "#fff", 0.6);
+  dot(8.3, -19.8, 1.05, "#f28b82");
+  dot(6, -21.2, 0.4, INK);
+  const flop = Math.sin(t * 5) * 0.8;
+  poly([[-0.6, -25], [8.2, -25.6], [5.8, -30], [1, -33], [-5, -34 + flop], [-2.6, -29.6]], "hat", SLEIGH);
+  poly([[-0.8, -22.4], [8.6, -23], [8.4, -25.6], [-1, -25]], "fur", "#fff", 0.7);
+  dot(-5, -34 + flop, 1.8, "#fff");
+  poly([[-28, -14], [-23, -15.5], [-20, -11], [-18, 0], [8, 0], [15, -4], [20, -10], [25, -13], [29, -11.5], [27, -7],
+        [23, 1], [16, 9], [-21, 9], [-27, 2]], "sleigh", SLEIGH);
+  line([[-21, 4.5], [19, 4.5]], "trim", 1.2, PUMPKIN);
+  line([[-15, 9], [-15, 16]], "strut0", 1.2); line([[11, 9], [11, 16]], "strut1", 1.2);
+  line([[-27, 14], [-20, 16], [24, 16], [31, 12], [33, 7], [30, 5.5]], "runner", 1.5);
+  if (witch.pumpkin && !witch.dropped) {
+    const q = W(hand[0] + 0.4, hand[1] + 7.6);
+    drawPresent(ctx, q[0], q[1], PUMP_R * SCALE, Math.sin(t * 3) * 0.12 * f, "santa|present", witch.id);
+  }
+  sleeve([[2.4, -12.5], [(2.4 + hand[0]) / 2 - 0.5, (-12.5 + hand[1]) / 2 + 3], hand], "arm0");
+  dot(hand[0], hand[1], 1.3, "#fff");
+  ctx.restore();
+}
 
 const TREANT_SPEED = 18, TREANT_PAD = 80;
 let treant = null;
@@ -1533,21 +1769,22 @@ function newTreant() {
 }
 function walkStep(w, now) {
   const r = treantRange(), s = Math.max(0, Math.min(r.span, ringWrap(w.x - r.lo)));
-  const a = treantWalk(s, w.dir, (w.speed || TREANT_SPEED) * (now - w.at), r.span);
-  w.x = ringWrap(r.lo + a[0]); w.dir = a[1]; w.at = now;
+  const d = (w.speed || TREANT_SPEED) * (now - w.at), a = treantWalk(s, w.dir, d, r.span);
+  w.x = ringWrap(r.lo + a[0]); w.dir = a[1]; w.at = now; w.walked = (w.walked || 0) + Math.max(0, d);
 }
+function stride(w, step) { return (w.walked || 0) * Math.PI / step + (w.ph0 || 0); }
 function treantStep(now) {
   if (CALM) return;
   if (treant) walkStep(treant, now);
   for (const k of skeletons) walkStep(k, now);
 }
 function walkerNear(w) {
-  return HALLOWEEN && w != null && Math.abs(ringDelta(av.x, w.x)) < VW / SCALE / 2 + 70;
+  return (HALLOWEEN || CHRISTMAS) && w != null && Math.abs(ringDelta(av.x, w.x)) < VW / SCALE / 2 + 70;
 }
-function treantNear() { return walkerNear(treant); }
-function walkersNear() { return walkerNear(treant) || skeletons.some(walkerNear); }
+function treantNear() { return HALLOWEEN && walkerNear(treant); }
+function walkersNear() { return treantNear() || (CHRISTMAS ? skeletons.slice(0, ELVES) : skeletons).some(walkerNear); }
 setInterval(function () {
-  if (!HALLOWEEN || !S || CALM || raf != null) return;
+  if (!(HALLOWEEN || CHRISTMAS) || !S || CALM || raf != null) return;
   treantStep(Date.now() / 1000);
   if (walkersNear()) wake();
 }, 1500);
@@ -1566,7 +1803,7 @@ function drawLimbs(limbs, inner, u) {
 function drawTreant() {
   if (!treantNear()) return;
   const u = SCALE * 1.1, f = treant.dir, X = sx(treant.x), G = sy(0), t = nowSec();
-  const ph = ringWrap(treant.x) * Math.PI / 20;
+  const ph = stride(treant, 20);
   const bob = Math.abs(Math.sin(ph)) * 1.4;
   const L = function (x, y) { return [X + f * x * u, G - y * u]; };
   const limbs = [];
@@ -1672,6 +1909,110 @@ function drawGraves() {
       if (Math.abs(ringDelta(av.x, g.x)) < half) drawGrave(g);
 }
 
+const SNOWMEN = 3;
+function snowmen() {
+  const r = prng("snowmen8|" + RING0), tree = xmasTreeX(), out = [];
+  for (let i = 0; i < SNOWMEN; i++)
+    for (let k = 0; k < 30; k++) {
+      const x = ringWrap(SPAWN_X + (i + 0.05 + r() * 0.9) * RING0 / SNOWMEN);
+      if (swampZone(x - 30) !== 0 || swampZone(x + 30) !== 0 ||
+          Math.abs(ringDelta(SPAWN_X, x)) < 120 || Math.abs(ringDelta(tree, x)) < 150) continue;
+      out.push({ x: x, h: 0.9 + r() * 0.22, lean: (r() - 0.5) * 0.12, scarf: r() < 0.5 ? "#e03131" : "#2f9e44",
+                 hat: r() < 0.5, id: "s" + i });
+      break;
+    }
+  return out;
+}
+function drawSnowman(g) {
+  if (Math.abs(ringDelta(av.x, g.x)) > VW / SCALE / 2 + 40) return;
+  const u = SCALE * g.h, X = sx(g.x), G = sy(0), c = Math.cos(g.lean), sn = Math.sin(g.lean), id = "snowman|" + g.id;
+  const P = function (x, y) { return [X + (x * c + y * sn) * u, G - (y * c - x * sn) * u]; };
+  const shape = function (pts, key, fill) {
+    ctx.fillStyle = fill; sketchShape(ctx, pts.map(function (q) { return P(q[0], q[1]); }), id + key, 0.4);
+  };
+  const ball = function (y, r, key) {
+    const q = P(0, y); ctx.fillStyle = SNOW;
+    sketchShape(ctx, ptsEllipse(q[0], q[1], r * u, r * 0.94 * u, 0, 12), id + key, 0.5);
+  };
+  const coal = function (x, y, r) { const q = P(x, y); ctx.beginPath(); ctx.arc(q[0], q[1], r * u, 0, 7); ctx.fill(); };
+  const s = g.lean < 0 ? -1 : 1;
+  ctx.save();
+  ctx.lineJoin = "round"; ctx.lineCap = "round";
+  ctx.strokeStyle = "#7a4a22"; ctx.lineWidth = Math.max(1, 1.3 * u);
+  for (const k of [-1, 1]) {
+    sketchPoly(ctx, [P(k * 6, 31), P(k * 13, 36), P(k * 18, 40.5)], id + "|arm" + k, 0.4, false);
+    sketchPoly(ctx, [P(k * 14.5, 37.4), P(k * 15.5, 41.8)], id + "|twig" + k, 0.3, false);
+  }
+  ctx.strokeStyle = INK; ctx.lineWidth = Math.max(1.1, 1.2 * u);
+  ball(12, 12.5, "|b0"); ball(31, 9, "|b1"); ball(45.5, 6.6, "|b2");
+  ctx.lineWidth = Math.max(0.8, 0.8 * u);
+  shape([[s * 2.5, 39.2], [s * 6, 39.2], [s * 7.4, 29.5], [s * 4.2, 30]], "|tail", g.scarf);
+  shape([[-6.8, 41], [6.8, 41], [7.2, 38.2], [-7.2, 38.2]], "|scarf", g.scarf);
+  ctx.fillStyle = INK;
+  for (const x of [-2, 2]) coal(s * 1.2 + x, 47.6, 0.8);
+  for (let i = -2; i <= 2; i++) coal(s * 1.2 + i * 1.3, 42.4 + i * i * 0.28, 0.45);
+  for (const y of [34.5, 31, 27.5]) coal(s * 0.8, y, 0.9);
+  shape([[s * 1.2, 45.6], [s * 9.5, 44.6], [s * 1.2, 43.6]], "|carrot", "#f08c00");
+  if (g.hat) {
+    shape([[-7.6, 50.6], [7.6, 50.6], [7.6, 52.2], [-7.6, 52.2]], "|brim", INK);
+    shape([[-4.8, 51.8], [4.8, 51.8], [4.4, 60], [-4.4, 60]], "|top", INK);
+    shape([[-4.7, 53.2], [4.7, 53.2], [4.65, 55], [-4.65, 55]], "|band", "#e03131");
+  }
+  ctx.restore();
+}
+
+const FIR = "#1f7a35";
+function xmasTreeX() {
+  const r = prng("xmastree|" + RING0), n = Math.round(CIRCUM / GRASS_STEP);
+  for (let i = 0; i < 50; i++) {
+    const x = r() * RING0, k = Math.floor(x / GRASS_STEP);
+    const crowded = [k - 1, k, k + 1].some(function (s) {
+      return gravesIn(((s % n) + n) % n).some(function (g) { return Math.abs(ringDelta(g.x, x)) < 70; });
+    });
+    if (swampZone(x - 40) === 0 && swampZone(x + 40) === 0 && Math.abs(ringDelta(SPAWN_X, x)) > 160 && !crowded) return x;
+  }
+  return ringWrap(SPAWN_X + RING0 / 4);
+}
+function drawXmasTree() {
+  const x = xmasTreeX();
+  if (Math.abs(ringDelta(av.x, x)) > VW / SCALE / 2 + 60) return;
+  const u = SCALE, X = sx(x), G = sy(0), r = prng("xmas|baubles");
+  const P = function (px, py) { return [X + px * u, G - py * u]; };
+  const shape = function (pts, key, fill, amp) {
+    ctx.fillStyle = fill; sketchShape(ctx, pts.map(function (q) { return P(q[0], q[1]); }), "xmas|" + key, amp || 0.6);
+  };
+  const tiers = [[9, 50, 36], [34, 74, 28], [58, 96, 21], [82, 116, 14]];
+  ctx.save();
+  ctx.strokeStyle = INK; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.lineWidth = Math.max(1.1, 1.3 * u);
+  shape([[-4.5, -1], [4.5, -1], [4.5, 12], [-4.5, 12]], "trunk", "#8a5a2b");
+  tiers.forEach(function (T, k) {
+    const pts = [[0, T[1]]];
+    for (let i = 0; i <= 6; i++) pts.push([-T[2] + T[2] * i / 3, T[0] + (i % 2 ? 2.6 : 0)]);
+    ctx.lineWidth = Math.max(1.1, 1.3 * u);
+    shape(pts, "tier" + k, FIR);
+    const lo = T[0] + 3, hi = k < 3 ? tiers[k + 1][0] - 1 : T[1] - 14;
+    const half = function (y) { return T[2] * (T[1] - y) / (T[1] - T[0]) - 4; };
+    const y0 = lo + 2, y1 = hi - 2;
+    ctx.strokeStyle = PUMPKIN; ctx.lineWidth = Math.max(1, 1.1 * u);
+    sketchPoly(ctx, [P(-half(y1), y1), P(0, (y0 + y1) / 2 - 4), P(half(y0), y0)], "xmas|garland" + k, 0.5, false);
+    ctx.strokeStyle = INK; ctx.lineWidth = Math.max(0.8, 0.8 * u);
+    for (let i = 0; i < 4 - (k > 2 ? 2 : 0); i++) {
+      const y = lo + r() * (hi - lo), w = half(y), bx = (r() * 2 - 1) * w;
+      const q = P(bx, y);
+      ctx.fillStyle = ["#e03131", PUMPKIN, "#3b6fe0", "#fff"][Math.floor(r() * 4)];
+      ctx.beginPath(); ctx.arc(q[0], q[1], 2.3 * u, 0, 7); ctx.fill(); ctx.stroke();
+    }
+  });
+  const star = [];
+  for (let i = 0; i < 10; i++) {
+    const a = Math.PI / 2 + i * Math.PI / 5, R = i % 2 ? 3.2 : 7.5;
+    star.push([Math.cos(a) * R, 119 + Math.sin(a) * R]);
+  }
+  ctx.lineWidth = Math.max(1, 1.0 * u);
+  shape(star, "star", PUMPKIN, 0.3);
+  ctx.restore();
+}
+
 const BONE = "#efe9d6";
 const SKELETON_SPEEDS = [16.9, 21.45];
 function newSkeletons() {
@@ -1684,7 +2025,7 @@ function newSkeletons() {
 function drawSkeleton(sk) {
   if (!walkerNear(sk)) return;
   const u = SCALE, f = sk.dir, X = sx(sk.x), G = sy(0), t = nowSec(), id = "skel" + sk.ph0;
-  const ph = ringWrap(sk.x) * Math.PI / 24 + sk.ph0;
+  const ph = stride(sk, 24);
   const hip = 24 - Math.abs(Math.sin(ph)) * 1.5;
   const L = function (x, y) { return [X + f * x * u, G - y * u]; };
   const limbs = [], knobs = [];
@@ -1724,6 +2065,56 @@ function drawSkeleton(sk) {
   ctx.fillStyle = INK;
   for (const x of [0.9, 4.4]) { const c = L(x, 52); sketchShape(ctx, ptsEllipse(c[0], c[1], 1.6 * u, 2 * u, 0, 8), id + "|eye" + x, 0.2); }
   sketchShape(ctx, [L(2.9, 50), L(2.1, 47.9), L(3.7, 47.9)], id + "|nose", 0.1);
+  ctx.restore();
+}
+const ELVES = 1;
+const ELF_GREEN = "#2f9e44", ELF_RED = "#d62828", SKIN = "#f7d9bd";
+function drawElf(sk) {
+  if (!walkerNear(sk)) return;
+  const u = SCALE, f = sk.dir, X = sx(sk.x), G = sy(0), id = "elf" + sk.ph0;
+  const ph = stride(sk, 14);
+  const b = Math.abs(Math.sin(ph)) * 1.2, hip = 12.5 + b;
+  const L = function (x, y) { return [X + f * x * u, G - y * u]; };
+  const shape = function (pts, key, fill) {
+    ctx.fillStyle = fill; sketchShape(ctx, pts.map(function (q) { return L(q[0], q[1]); }), id + key, 0.3);
+  };
+  const up = function (pts) { return pts.map(function (q) { return [q[0], q[1] + b]; }); };
+  const legs = [], feet = [];
+  for (const k of [0, 1]) {
+    const sw = Math.sin(ph + k * Math.PI), lift = Math.max(0, Math.cos(ph + k * Math.PI)) * 1.4, fx = sw * 6;
+    legs.push({ pts: [L(0, hip), L(fx * 0.5 + 1.2 * Math.abs(sw), hip * 0.5 + 0.5 + lift * 0.5), L(fx, 1.6 + lift)], w0: 2.8 * u, w1: 2.4 * u });
+    feet.push([fx, lift]);
+  }
+  const arm = function (k) {
+    const hx = Math.sin(ph + Math.PI + k * Math.PI) * 5.5;
+    drawLimbs([{ pts: [L(0.3, 22.5 + b), L(hx * 0.5 - 0.6, 18 + b), L(hx, 13.8 + b)], w0: 2.6 * u, w1: 2.2 * u }], ELF_GREEN, u);
+    const q = L(hx, 13.4 + b); ctx.fillStyle = SKIN; ctx.beginPath(); ctx.arc(q[0], q[1], 1.5 * u, 0, 7); ctx.fill(); ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = INK; ctx.lineJoin = "round"; ctx.lineWidth = Math.max(0.8, 0.8 * u);
+  arm(1);
+  drawLimbs(legs, ELF_RED, u);
+  feet.forEach(function (q, k) {
+    const x = q[0], y = q[1];
+    shape([[x - 2, y + 0.2], [x + 3.4, y + 0.2], [x + 5.4, y + 2.8], [x + 3.6, y + 2.2], [x + 1, y + 2.6], [x - 2, y + 2.4]], "|shoe" + k, ELF_GREEN);
+  });
+  shape(up([[-4, 24], [4.4, 24], [6.8, 14], [7.6, 10], [5.6, 11.8], [3.6, 9.6], [1.6, 11.8], [-0.4, 9.6], [-2.4, 11.8],
+            [-4.4, 9.6], [-6.6, 10.6], [-5.8, 14]]), "|tunic", ELF_GREEN);
+  shape(up([[-6.1, 15.4], [6.5, 15.4], [6.5, 17.4], [-6.1, 17.4]]), "|belt", INK);
+  shape(up([[0.6, 15], [3, 15], [3, 17.8], [0.6, 17.8]]), "|buckle", PUMPKIN);
+  shape(up([[-4.6, 24.6], [5, 24.6], [4.4, 22], [2.8, 23.4], [1.2, 21.8], [-0.4, 23.4], [-2, 21.8], [-3.6, 23.4]]), "|collar", ELF_RED);
+  const h = L(1.4, 29.5 + b);
+  ctx.fillStyle = SKIN; sketchShape(ctx, ptsEllipse(h[0], h[1], 4.6 * u, 4.8 * u, 0, 10), id + "|head", 0.3);
+  shape(up([[-2, 30.6], [-7, 33.8], [-2.6, 28]]), "|ear", SKIN);
+  const e = L(3.6, 30.6 + b), n = L(6.2, 29 + b);
+  ctx.fillStyle = INK; ctx.beginPath(); ctx.arc(e[0], e[1], 0.6 * u, 0, 7); ctx.fill();
+  ctx.fillStyle = "#f08c8c"; ctx.beginPath(); ctx.arc(n[0], n[1], 1.0 * u, 0, 7); ctx.fill(); ctx.stroke();
+  sketchPoly(ctx, up([[3, 27.4], [4.2, 26.8], [5.3, 27.4]]).map(function (q) { return L(q[0], q[1]); }), id + "|smile", 0.1, false);
+  const tip = [-8.4 + Math.sin(ph * 2) * 0.8, 42 + b];
+  shape(up([[-3.6, 32.6], [6, 32.6], [4.4, 37.4], [1, 41.6], [-4, 43.6]]).concat([tip], up([[-3.2, 38.4]])), "|hat", ELF_RED);
+  shape(up([[-4.2, 31.4], [6.6, 31.4], [6.6, 34], [-4.2, 34]]), "|fur", "#fff");
+  const pp = L(tip[0], tip[1]); ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(pp[0], pp[1], 1.8 * u, 0, 7); ctx.fill(); ctx.stroke();
+  arm(0);
   ctx.restore();
 }
 
@@ -1817,7 +2208,7 @@ const SCRATCH_KEYS = [[0, -21], [12.86, -0.76], [-0.3, 14.49],
                       [-1.14, 12.24], [-0.42, 14.08], [9.58, 2.74]];
 const SCRATCH_DUR = 4.86;
 
-function drawFigure(cx, X, G, u, phase, face, armUp, body, hair, footAt, bow, idle, grip, reach, wear) {
+function drawFigure(cx, X, G, u, phase, face, armUp, body, hair, footAt, bow, idle, grip, reach, wear, skate) {
   const sw = Math.sin(phase), sw2 = Math.sin(phase + Math.PI);
   const bob = Math.abs(Math.sin(phase)) * 1.5 * u;
   const hipY = G - 24 * u + bob;
@@ -1839,14 +2230,16 @@ function drawFigure(cx, X, G, u, phase, face, armUp, body, hair, footAt, bow, id
   sketchPoly(cx, [[sX + 0.6 * u * face, shY + 1 * u],
                   [(X + sX) / 2 + 1.0 * u * face, (shY + hipY) / 2], [X, hipY]], "av|torso", 1.1, false);
 
-  const bendK = Math.abs(sw), bendK2 = Math.abs(sw2);
+  const l0 = skate ? -face * Math.max(0, sw) * 0.9 : sw, l1 = skate ? -face * Math.max(0, sw2) * 0.9 : sw2;
+  const up0 = skate ? Math.max(0, sw - 0.5) * 8 * u : 0, up1 = skate ? Math.max(0, sw2 - 0.5) * 8 * u : 0;
+  const bendK = Math.abs(l0), bendK2 = Math.abs(l1);
 
   const legLen = G - hipY, swing = legLen * 0.46, kBend = legLen * 0.15 * face;
 
-  let f0x = X + sw * swing, f0y = G;
+  let f0x = X + l0 * swing, f0y = G - up0;
   if (footAt) { const t = footAt[2]; f0x += (footAt[0] - f0x) * t; f0y += (footAt[1] - f0y) * t; }
   sketchPoly(cx, [[X, hipY], [X + (f0x - X) * .5 + kBend * bendK, hipY + (f0y - hipY) * .52], [f0x, f0y]], "av|leg0", 1.1, false);
-  sketchPoly(cx, [[X, hipY], [X + sw2 * swing * .5 + kBend * bendK2, hipY + legLen * .52], [X + sw2 * swing, G]], "av|leg1", 1.1, false);
+  sketchPoly(cx, [[X, hipY], [X + l1 * swing * .5 + kBend * bendK2, hipY + (legLen - up1) * .52], [X + l1 * swing, G - up1]], "av|leg1", 1.1, false);
 
   const aS = TORSO - ARM_SINK * u;
   const vX = X + Math.sin(bw) * aS * face, vY = hipY - Math.cos(bw) * aS;
@@ -1876,7 +2269,8 @@ function drawFigure(cx, X, G, u, phase, face, armUp, body, hair, footAt, bow, id
   cx.fillStyle = PAPER;
   sketchShape(cx, ptsEllipse(hX, hY, r, 8.4 * u, hRot, 11), "av|head", 1.2);
   drawHair(cx, hair, hX, hY, r, Math.sin(phase * 0.8) * 2.2 * u, face);
-  if (wear) drawPumpkin(cx, hX, hY - PUMP_HEAD_UP * u, PUMP_HEAD * u, hRot, face * 0.9, "av|pumpkin");
+  if (wear === "hat") drawSantaHat(cx, hX + Math.sin(hRot) * HAT_UP * u, hY - Math.cos(hRot) * HAT_UP * u, u, hRot, face, "av|hat");
+  else if (wear) drawPumpkin(cx, hX, hY - PUMP_HEAD_UP * u, PUMP_HEAD * u, hRot, face * 0.9, "av|pumpkin");
   sketchPoly(cx, [root, e0, h0], "av|arm0", 1.1, false);
 
   if (body === "female") {
@@ -1888,7 +2282,8 @@ function drawFigure(cx, X, G, u, phase, face, armUp, body, hair, footAt, bow, id
                      [X + hw, hemY], [X + hw * .55, (topY + hemY) / 2]], "av|skirt", 1.0);
   }
 
-  return { hx: h0[0], hy: h0[1], head: [hX, hY] };
+  return { hx: h0[0], hy: h0[1], head: [hX, hY],
+           feet: [[f0x, f0y], [X + l1 * swing, G - up1]] };
 }
 
 const CAN_W = 11, CAN_H = 9;
@@ -1923,13 +2318,14 @@ function drawAvatar() {
   const hand = drawFigure(ctx, X, G, u, av.phase, av.face,
                           filling > 0 ? CAN_REACH * u : 0,
                           S.body, S.hair, footAt,
-                          bowAmount() * BOW_MAX + runLean() + (dig ? dig.bow : 0) + liftBow(), idleAct,
+                          bowAmount() * BOW_MAX + runLean() + (dig ? dig.bow : 0) + liftBow() + (skating ? SKATE_LEAN : 0), idleAct,
                           dig ? dig.top : upToo ? umbrellaGrip(X, G, u, av.face) : null,
                           dig ? dig.near
                               : watering > 0 ? { x: X + POUR_OUT * u * av.face,
                                                  y: G - POUR_H * u } : null,
-                          HALLOWEEN && S.worn && !lift);
-  if (HALLOWEEN && lift) drawLifted(hand.head);
+                          S.worn && !lift && (HALLOWEEN ? "pumpkin" : CHRISTMAS ? "hat" : false), skating);
+  if ((HALLOWEEN || CHRISTMAS) && lift) drawLifted(hand.head);
+  if (skating) drawSkates(hand.feet, G, u, av.face);
   if (watering > 0 || filling > 0)
     drawCan(ctx, hand.hx + CAN_SIDE * u * av.face, hand.hy + CAN_HOLD * u, u, av.face);
   if (upToo) drawUmbrella(ctx, X, G, u, av.face);
@@ -1943,7 +2339,7 @@ function drawAvatar() {
 
 const UMB = { shaft: 10, rimUp: 16, dome: 15, w: 24, gripDown: 5 };
 function umbrellaUp() {
-  return raining() && !handsBusy();
+  return raining() && !handsBusy() && !CHRISTMAS;
 }
 function umbrellaGrip(X, G, u, face) {
   return { x: X + (UMB.shaft + 4) * u * face, y: G - 49 * u + (UMB.gripDown + 1.5) * u };
@@ -2024,15 +2420,15 @@ function hintText() {
   if (blocked) return "you can't plant a seed near a tree\u2026";
   if (dry) return "no water\u2026";
   if (full) return "I already have one\u2026";
-  if (S.can <= 0 && S.trees.some(thirsty)) return "I should fill the can";
+  if (S.can <= 0 && S.trees.some(thirsty) && !CHRISTMAS) return "I should fill the can";
   if (justSown) return "now it needs water";
   const handFree = !S.seeds.length;
   if (handFree && ((birdSeed && inView(birdSeed.x)) ||
       (S.loose || []).some(function (g) { return looseState(g) === "ripe" && inView(g.x); })))
-    return "a " + critter() + " dropped something…";
+    return critter() + " dropped something…";
   if (handFree && S.trees.some(hasRipeSeed)) return "a seed has ripened";
-  if (raining()) return "rain…";
-  if (S.seeds.length) return "hmm\u2026 where shall I plant the seed?";
+  if (raining()) return CHRISTMAS ? "snow…" : "rain…";
+  if (S.seeds.length && !CHRISTMAS) return "hmm\u2026 where shall I plant the seed?";
   return null;
 }
 
@@ -2125,12 +2521,17 @@ function inView(wx) { return Math.abs(ringDelta(av.x, wx)) < VW / 2 / SCALE; }
 function draw() {
   if (!S) return;
   ctx.fillStyle = PAPER; ctx.fillRect(0, 0, VW, VH);
-  if (HALLOWEEN) { ctx.fillStyle = GROUND_H; ctx.fillRect(0, sy(0), VW, VH - sy(0)); }
+  if (HALLOWEEN || CHRISTMAS) { ctx.fillStyle = HALLOWEEN ? GROUND_H : SNOW; ctx.fillRect(0, sy(0), VW, VH - sy(0)); }
   drawGround();
   if (planting > 0) drawHole(plantAt, holeOpen());
   if (HALLOWEEN) {
     drawGraves(); drawTreant();
     for (const k of skeletons) drawSkeleton(k);
+  } else if (CHRISTMAS) {
+    drawStars();
+    for (const g of snowmen()) drawSnowman(g);
+    drawXmasTree();
+    for (const k of skeletons.slice(0, ELVES)) drawElf(k);
   }
   const seen = new Set();
   for (const T of S.trees) {
@@ -2175,13 +2576,13 @@ function draw() {
     drawSeedGlyph(sx(g.x), sy(0) - SEED_RY * SCALE, SCALE, g.id + "|loose", 0.07,
                   looseState(g) === "rotten" ? INK : "#fff");
   }
-  if (HALLOWEEN) drawPumpkins();
+  if (HALLOWEEN || CHRISTMAS) drawPumpkins();
   drawBird();
   if (HALLOWEEN) for (const b of bats) drawBat(b);
   if (birdSeed) drawSeedGlyph(sx(birdSeed.x), sy(birdSeed.y), SCALE, "bird|falling", 0.25);
-  if (HALLOWEEN) drawWitch();
+  if (HALLOWEEN || CHRISTMAS) drawWitch();
   const wet = rainNow();
-  if (wet > 0) drawRain(wet);
+  if (wet > 0) { if (CHRISTMAS) drawSnow(wet); else drawRain(wet); }
   if (bubbleT > 0 && bubbleTxt)
     drawBubble(bubbleTxt, Math.min(1, bubbleT / BUBBLE_FADE));
 }
@@ -2194,6 +2595,7 @@ function restPhase() { return Math.round((av.phase - REST_PH) / Math.PI) * Math.
 function offStance() { return Math.abs(av.phase - restPhase()); }
 function needsLoop() { return windLive(nowSec()) || idleAct || raining() || bird || birdSeed ||
                               witch || bats.length || pumpFall.length || lift || walkersNear() ||
+                              (CHRISTMAS && !CALM) ||
                               Math.abs(av.v) > 0.4 || Math.abs(ringDelta(av.x, targetX)) > 1.5 || keyDir ||
                               watering > 0 || planting > 0 || drops.length || puddleT > 0 ||
                               blocked > 0 || dry > 0 || full > 0 || justSown > 0 || filling > 0 || bubbleT > 0 ||
@@ -2211,15 +2613,20 @@ function frame(now) {
   growRing();
 
   if (keyDir) { targetX = ringWrap(av.x + keyDir * 150); pending = null; }
+  if (skating && Math.abs(ringDelta(av.x, targetX)) < 12) {
+    const e = skateEnds();
+    targetX = Math.abs(ringDelta(targetX, e[0])) < 1 ? e[1] : e[0];
+  }
   const dx = ringDelta(av.x, targetX);
-  const top = running ? RUN_SPEED : WALK_SPEED;
-  av.v = Math.max(-top, Math.min(top, dx * 2.4));
-  if (Math.abs(dx) < 1.2) { av.v = 0; running = false; }
+  const top = skating ? SKATE_SPEED : running ? RUN_SPEED : WALK_SPEED;
+  const want = Math.max(-top, Math.min(top, dx * 2.4));
+  av.v = skating ? av.v + Math.max(-SKATE_ACC * dt, Math.min(SKATE_ACC * dt, want - av.v)) : want;
+  if (Math.abs(dx) < 1.2 && !skating) { av.v = 0; running = false; }
   if (av.v && !handsBusy()) av.face = av.v > 0 ? 1 : -1;
   av.x = ringWrap(av.x + av.v * dt);
   const pd = ringDelta(partX, av.x);
   partX = Math.abs(pd) > 120 ? av.x : ringWrap(partX + pd * Math.min(1, dt * PART_LAG));
-  const STEP = 24 * (running ? RUN_STRIDE : 1);
+  const STEP = 24 * (skating ? SKATE_STRIDE : running ? RUN_STRIDE : 1);
   if (Math.abs(av.v) > 0.4) {
     av.phase += Math.abs(av.v) * dt * (Math.PI / STEP);
   } else {
@@ -2238,6 +2645,8 @@ function frame(now) {
     } else if (pending === "fill") {
       av.face = ringDelta(av.x, SWAMP.x) > 0 ? 1 : -1;
       filling = 1.1;
+    } else if (pending === "skate") {
+      startSkate();
     } else if (pending === "take") {
       if (S.seeds.length) full = REFUSE_T; else takeLoose(actOn);
     } else if (pending === "pump") {
@@ -2246,7 +2655,7 @@ function frame(now) {
       else if (g) {
         av.face = ringDelta(av.x, g.x) >= 0 ? 1 : -1;
         pumps().splice(pumps().indexOf(g), 1);
-        S.worn = true; lift = { t: 0, x: g.x };
+        S.worn = true; lift = { t: 0, x: g.x, id: g.id, off: g.off };
         save();
       }
     } else {
@@ -2338,7 +2747,7 @@ function frame(now) {
   batsTick(dt);
   witchTick(dt);
   pumpTick(dt);
-  if (HALLOWEEN) treantStep(Date.now() / 1000);
+  if (HALLOWEEN || CHRISTMAS) treantStep(Date.now() / 1000);
   draw();
   raf = needsLoop() ? requestAnimationFrame(step) : (cancelAnimationFrame(raf), null);
   if (raf === null) {
@@ -2391,11 +2800,12 @@ window.addEventListener("focus", syncCare);
 cv.addEventListener("mousedown", function (e) {
   if (!S || giftAt != null || handsBusy()) return;
   running = false;
+  skating = false;
   const px = e.clientX, py = e.clientY;
   const wx = toWorldX(px);
   const near = treeNear(wx);
 
-  if (HALLOWEEN && S.worn && onHead(px, py)) { dropWorn(); return; }
+  if ((HALLOWEEN || CHRISTMAS) && S.worn && onHead(px, py)) { dropWorn(); return; }
 
   const reachable = py >= sy(-SEED_LIFT);
   const lying = reachable ? seedNear(wx) : -1;
@@ -2412,14 +2822,14 @@ cv.addEventListener("mousedown", function (e) {
     actOn = g.id; pending = "take";
     wake(); return;
   }
-  const lyingP = HALLOWEEN && py >= sy(-PUMP_LIFT) ? pumpNear(wx) : -1;
+  const lyingP = (HALLOWEEN || CHRISTMAS) && py >= sy(-PUMP_LIFT) ? pumpNear(wx) : -1;
   if (lyingP >= 0) {
     const g = pumps()[lyingP];
     targetX = ringWrap(g.x + (ringDelta(g.x, av.x) >= 0 ? 14 : -14));
     actOn = g.id; pending = "pump";
     wake(); return;
   }
-  if (py < sy(0) && near >= 0) {
+  if (py < sy(0) && near >= 0 && !CHRISTMAS) {
     const T = S.trees[near];
     targetX = ringWrap(T.x + (ringDelta(T.x, av.x) >= 0 ? 34 : -34));
     actOn = T.seed; pending = "water";
@@ -2427,11 +2837,12 @@ cv.addEventListener("mousedown", function (e) {
   }
   if (py >= sy(0) && atSwamp(wx)) {
     const edge = SWAMP.w / 2 + 6;
+    if (CHRISTMAS && atSwamp(av.x)) { startSkate(); wake(); return; }
     targetX = ringWrap(SWAMP.x + (ringDelta(SWAMP.x, av.x) >= 0 ? edge : -edge));
-    pending = "fill";
+    pending = CHRISTMAS ? "skate" : "fill";
     wake(); return;
   }
-  if (py >= sy(0) && S.seeds.length) {
+  if (py >= sy(0) && S.seeds.length && !CHRISTMAS) {
     if (tooCloseToTrunk(wx)) { blocked = REFUSE_T; wake(); return; }
     if (isGift(S.seeds[0])) { askGift(wx); return; }
     startPlant(wx);
@@ -2450,17 +2861,17 @@ cv.addEventListener("mousemove", function (e) {
   const wx = toWorldX(e.clientX), ground = e.clientY >= sy(0);
   const over = (e.clientY >= sy(-SEED_LIFT) &&
                 (seedNear(wx) >= 0 || looseNear(wx) >= 0)) ||
-               (!ground && treeNear(wx) >= 0) ||
-               (HALLOWEEN && ((e.clientY >= sy(-PUMP_LIFT) && pumpNear(wx) >= 0) ||
-                              (S.worn && onHead(e.clientX, e.clientY)))) ||
+               (!ground && treeNear(wx) >= 0 && !CHRISTMAS) ||
+               ((HALLOWEEN || CHRISTMAS) && ((e.clientY >= sy(-PUMP_LIFT) && pumpNear(wx) >= 0) ||
+                                             (S.worn && onHead(e.clientX, e.clientY)))) ||
                (ground && atSwamp(wx)) ||
-               (ground && S.seeds.length > 0 && !tooCloseToTrunk(wx) && !atSwamp(wx));
+               (ground && S.seeds.length > 0 && !CHRISTMAS && !tooCloseToTrunk(wx) && !atSwamp(wx));
   cv.style.cursor = over ? "pointer" : "default";
 });
 window.addEventListener("keydown", function (e) {
   if (handsBusy()) return;
-  if (e.key === "ArrowLeft")  { keyDir = -1; pending = null; wake(); }
-  if (e.key === "ArrowRight") { keyDir =  1; pending = null; wake(); }
+  if (e.key === "ArrowLeft")  { keyDir = -1; pending = null; skating = false; wake(); }
+  if (e.key === "ArrowRight") { keyDir =  1; pending = null; skating = false; wake(); }
 });
 window.addEventListener("keyup", function (e) {
   if (e.key === "ArrowLeft"  && keyDir === -1) { keyDir = 0; targetX = av.x; }
@@ -2573,28 +2984,29 @@ const homeEl = document.getElementById("home"), plantEl = document.getElementByI
 function enterWorld() { homeEl.style.display = "none"; plantEl.style.display = "none";
                         devEl.style.display = "flex"; modeEl.style.display = "flex"; }
 function applyMode() {
-  PAPER = HALLOWEEN ? SKY_H : "#fff";
+  PAPER = skyCol();
   WATER_COL = HALLOWEEN ? WATER_H : "#2563eb";
   layers.clear();
-  document.getElementById("critter").textContent = critter();
-  for (const b of modeEl.children)
-    b.classList.toggle("on", (b.dataset.mode === "halloween") === HALLOWEEN);
-  if (!HALLOWEEN) { witch = null; bats = []; }
-  else {
-    if (!treant) treant = newTreant();
-    if (!skeletons.length) skeletons = newSkeletons();
-  }
+  const who = critter();
+  document.getElementById("critter").textContent = who.charAt(0).toUpperCase() + who.slice(1);
+  for (const b of modeEl.children) b.classList.toggle("on", b.dataset.mode === modeName());
+  if (!HALLOWEEN) bats = [];
+  if (!HALLOWEEN && !CHRISTMAS) witch = null;
+  if (!CHRISTMAS) skating = false;
+  if (HALLOWEEN && !treant) treant = newTreant();
+  if ((HALLOWEEN || CHRISTMAS) && !skeletons.length) skeletons = newSkeletons();
   scheduleWitch();
   if (S) { wake(); draw(); }
 }
-function setMode(on) {
-  HALLOWEEN = !!on;
-  try { localStorage.setItem(MODE_KEY, HALLOWEEN ? "halloween" : "regular"); } catch (e) {}
+function setMode(m) {
+  if (m !== modeName()) witch = null;
+  HALLOWEEN = m === "halloween"; CHRISTMAS = m === "christmas";
+  try { localStorage.setItem(MODE_KEY, modeName()); } catch (e) {}
   applyMode();
 }
 modeEl.addEventListener("click", function (e) {
   const b = e.target.closest("button");
-  if (b) setMode(b.dataset.mode === "halloween");
+  if (b) setMode(b.dataset.mode);
 });
 function showHome() {
   saveAt();
